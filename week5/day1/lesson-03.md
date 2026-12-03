@@ -63,6 +63,44 @@ cat ~/devops-lab/aws/w5d1/s3-read-only-policy.json
 
 위 정책에서 `s3:DeleteObject`는 Allow 목록에 없으니 어차피 거절이지만, **Deny 문장**이 있어서 나중에 누가 이 사용자에게 `AdministratorAccess`를 더 붙여도 **삭제만은 여전히 막힙니다.** Deny가 언제나 이기기 때문입니다. RBAC에는 없던 도구입니다.
 
+### 연습 — 이 요청은 허가될까?
+
+위 정책(`s3-read-only-policy.json`)이 붙은 사용자가 아래 요청을 보냈다고 합시다. 순서 1~4를 따라 한 줄씩 판정해 봅니다. 버킷 이름은 `devmart-assets-niceguy61`로 가정합니다.
+
+| 요청 | 맞는 Deny? | 맞는 Allow? | 결과 |
+|---|---|---|---|
+| `s3:ListAllMyBuckets` (버킷 목록) | 없음 | `ListMyBuckets` | **허가** |
+| `s3:GetObject` — `devmart-assets-niceguy61/logo.png` | 없음 | `ReadOneBucket` (`/*`에 맞음) | **허가** |
+| `s3:GetObject` — `other-bucket/a.txt` | 없음 | 없음 (Resource가 다름) | **거절** (암묵적) |
+| `s3:ListBucket` — `devmart-assets-niceguy61` | 없음 | `ReadOneBucket` (버킷 ARN에 맞음) | **허가** |
+| `s3:PutObject` — 같은 버킷 | 없음 | 없음 | **거절** (암묵적) |
+| `s3:DeleteObject` — 같은 버킷 | `NeverDelete` | — | **거절** (명시적 — 끝) |
+
+> [!TIP]
+> **버킷 ARN과 객체 ARN이 따로인 이유**
+>
+> `ListBucket`은 **버킷**에 대한 동작이라 `arn:aws:s3:::이름`에, `GetObject`는 **객체**에 대한 동작이라 `arn:aws:s3:::이름/*`에 맞춰 봅니다. 그래서 Resource에 둘 다 적었습니다. 하나를 빼먹으면 "목록은 보이는데 파일이 안 열린다"(또는 반대) 같은 반쪽 권한이 됩니다 — 정책 오류 1순위입니다.
+
+### 오류 메시지 읽기
+
+거절되면 CLI는 이런 메시지를 냅니다(4교시 이후 직접 보게 됩니다).
+
+```text
+An error occurred (AccessDenied) when calling the DeleteObject operation:
+User: arn:aws:iam::123456789012:user/devops-reader is not authorized to perform:
+s3:DeleteObject on resource: "arn:aws:s3:::devmart-assets-niceguy61/logo.png"
+with an explicit deny in an identity-based policy
+```
+
+| 부분 | 읽는 법 |
+|---|---|
+| `User: arn:…:user/devops-reader` | **누가** 요청했나 — 내가 생각한 신원이 맞는지 먼저 본다 |
+| `s3:DeleteObject` | **어떤 동작**이 필요했나 — 정책의 Action에 이 이름을 넣으면 된다 |
+| `on resource: "…"` | **어떤 대상**이었나 — Resource ARN 철자를 대조한다 |
+| `explicit deny` / `no identity-based policy allows` | 명시적 Deny에 걸렸나, 아니면 Allow가 없었나 — 고칠 곳이 다르다 |
+
+4주차 RBAC의 `forbidden: User "…" cannot list resource "pods"`와 같은 구조입니다. **누가 · 무엇을 · 어디에**를 읽으면 고칠 곳이 보입니다.
+
 ## 실습 5 · 관리자 그룹과 사용자 (루트로)
 
 지금은 루트로 로그인되어 있습니다. **루트가 할 마지막 일**입니다.
@@ -116,6 +154,28 @@ cat ~/devops-lab/aws/w5d1/s3-read-only-policy.json
 | **권한 정책** (permission policy) | 맡은 동안 **무엇을** 할 수 있나 | "devmart-assets 버킷 읽기" |
 
 맡으면 **STS**(Security Token Service)가 **몇 분 ~ 몇 시간짜리 임시 자격 증명**을 줍니다. 내일 EC2에 역할을 붙여 키 없이 S3를 읽고(2일차), 3일차에 GitHub Actions가 역할을 맡아 Terraform을 돌리고, 4일차에 EKS의 Pod가 역할을 맡습니다(Pod Identity). 4주차 3교시의 "**비밀 키를 넣지 말고 신원을 증명해 짧은 권한을 받는다**"의 AWS판입니다.
+
+### 예시 — 역할의 두 정책을 실제로 보면
+
+내일(2일차) EC2에 붙일 역할 `devmart-ec2-role`의 두 정책은 이렇게 생겼습니다.
+
+```json
+// 신뢰 정책 — "EC2 서비스가 이 역할을 맡을 수 있다"
+{ "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow",
+    "Principal": { "Service": "ec2.amazonaws.com" },
+    "Action": "sts:AssumeRole" }] }
+```
+
+```json
+// 권한 정책 — "맡은 동안 이 버킷을 읽을 수 있다"
+{ "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow",
+    "Action": ["s3:GetObject", "s3:ListBucket"],
+    "Resource": ["arn:aws:s3:::devmart-assets-niceguy61", "arn:aws:s3:::devmart-assets-niceguy61/*"] }] }
+```
+
+신뢰 정책에만 `Principal`(누가)이 있다는 것이 차이입니다. EC2 안의 프로그램이 AWS SDK를 부르면, SDK가 알아서 인스턴스 메타데이터에서 **1시간짜리 임시 키**를 받아 씁니다. 코드에는 키가 한 줄도 없습니다. 3일차 GitHub Actions에서는 `Principal`이 `token.actions.githubusercontent.com`(OIDC)으로, 4일차 Pod Identity에서는 `pods.eks.amazonaws.com`으로 바뀔 뿐 구조는 같습니다.
 
 > **❓ 오해 — 서버에 접속 키를 넣으면 간단하다**
 >

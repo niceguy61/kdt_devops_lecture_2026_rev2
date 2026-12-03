@@ -58,8 +58,9 @@ function imgSize(p) {
   const dots = (s, x0, y0, on) => { for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) { const i = r * 5 + c;
       s.addShape(pres.shapes.OVAL, { x: x0 + c * 0.42, y: y0 + r * 0.42, w: 0.3, h: 0.3, fill: { color: on(i) }, line: { color: on(i) } }); } };
   const callout = (s, y, text, color = "orange") => {
-    card(s, MX, y, CW, 0.62, LIGHT[color], LIGHT[color]);
-    T(s, text, { x: MX + 0.3, y: y + 0.08, w: CW - 0.6, h: 0.46, fontSize: 15, color: { orange: HEX.orange, teal: HEX.tealD }[color] || HEX[color], bold: true, valign: "middle" });
+    const long = text.length > 62, ch = long ? 0.9 : 0.62; if (long) y = Math.min(y, BOTTOM - 0.9);
+    card(s, MX, y, CW, ch, LIGHT[color], LIGHT[color]);
+    T(s, text, { x: MX + 0.3, y: y + 0.06, w: CW - 0.6, h: ch - 0.12, fontSize: long ? 14 : 15, color: { orange: HEX.orange, teal: HEX.tealD }[color] || HEX[color], bold: true, valign: "middle" });
   };
   const iconCircle = async (s, name, color, x, y, d) => {
     s.addShape(pres.shapes.OVAL, { x, y, w: d, h: d, fill: { color: LIGHT[color] || HEX.slateL }, line: { color: LIGHT[color] || HEX.slateL } });
@@ -201,6 +202,43 @@ function imgSize(p) {
           s.addImage({ data: await iconPng("NotebookPen", HEX.orange), x: MX + 0.3, y: y + 0.15, w: 0.45, h: 0.45 });
           T(s, sl.diary, { x: MX + 1.0, y, w: CW - 1.3, h: 0.75, fontSize: 16, color: HEX.orange, bold: true, valign: "middle" });
         }
+        break;
+      }
+      case "bullets": {
+        // 본문 슬라이드: items(문자열, **굵게**, "  - "로 시작하면 들여쓰기) + callout(선택)
+        const items = sl.items, availH = BOTTOM - TOP - (sl.callout ? 1.0 : 0.05);
+        const len = items.reduce((a, t) => a + t.length, 0) + items.length * 25;
+        const fsz = len < 160 ? 26 : len < 260 ? 22 : len < 420 ? 20 : len < 600 ? 18 : len < 800 ? 16 : 15;
+        const runs = [];
+        items.forEach((t, i) => {
+          const sub = /^\s+[-*] /.test(t); const txt = t.replace(/^\s*[-*] /, "");
+          const parts = txt.split("**");
+          parts.forEach((p, k) => { if (p === "") return; runs.push({ text: p, options: { bold: k % 2 === 1, color: k % 2 === 1 ? HEX.navy : HEX.ink,
+            bullet: k === 0 || (k === 1 && parts[0] === "") ? (sub ? { indent: 22 } : { indent: 22 }) : undefined, indentLevel: sub ? 1 : 0,
+            fontSize: sub ? fsz - 2 : fsz } }); });
+          const last = runs[runs.length - 1]; last.options.breakLine = i < items.length - 1;
+        });
+        // bullet은 문단 첫 run에만
+        T(s, runs, { x: MX + 0.1, y: TOP + 0.1, w: CW - 0.2, h: availH - 0.1, fontSize: fsz, paraSpaceAfter: 10, lineSpacingMultiple: 1.1 });
+        if (sl.callout) callout(s, BOTTOM - 0.7, sl.callout, sl.callout_color || "teal");
+        break;
+      }
+      case "note": {
+        // 상자 하나를 크게: kind(key·myth·academic·trend·tip·warn·example·analogy·trouble·term·lab·cleanup)
+        const K = { key: ["KeyRound", "teal", "핵심"], myth: ["Ban", "red", "오해"], academic: ["GraduationCap", "violet", "학술 노트"], trend: ["TrendingUp", "orange", "트렌드"],
+          tip: ["Lightbulb", "green", "팁"], warn: ["TriangleAlert", "orange", "주의"], example: ["FlaskConical", "slate", "예시"], analogy: ["Shapes", "teal", "비유"],
+          trouble: ["Wrench", "red", "문제 해결"], term: ["BookOpen", "navy", "용어"], lab: ["FlaskConical", "teal", "실습 목표"], cleanup: ["Trash2", "green", "정리"], check: ["CircleCheck", "green", "확인"] }[sl.kind] || ["Info", "slate", ""];
+        const [ic, col] = K, body = sl.body || [], len = body.join(" ").length;
+        const fsz = len < 180 ? 22 : len < 320 ? 20 : len < 480 ? 18 : len < 700 ? 16 : 14.5;
+        card(s, MX, TOP + 0.05, CW, BOTTOM - TOP - 0.1, LIGHT[col] || HEX.slateL, LIGHT[col] || HEX.slateL);
+        s.addShape(pres.shapes.OVAL, { x: MX + 0.4, y: TOP + 0.4, w: 1.3, h: 1.3, fill: { color: HEX.white }, line: { color: HEX.white } });
+        s.addImage({ data: await iconPng(ic, HEX[col]), x: MX + 0.72, y: TOP + 0.72, w: 0.66, h: 0.66 });
+        T(s, sl.kicker || K[2], { x: MX + 0.4, y: TOP + 1.85, w: 1.3, h: 0.4, fontSize: 13, bold: true, color: HEX[col], align: "center" });
+        const runs = [];
+        body.forEach((t, i) => { const sub = /^\s*[-*] /.test(t); const parts = t.replace(/^\s*[-*] /, "").split("**");
+          parts.forEach((p, k) => { if (p !== "") runs.push({ text: p, options: { bold: k % 2 === 1, color: k % 2 === 1 ? HEX.navy : HEX.ink, bullet: sub && runs.length >= 0 && k === (parts[0] === "" ? 1 : 0) ? { indent: 20 } : undefined } }); });
+          runs[runs.length - 1].options.breakLine = i < body.length - 1; });
+        T(s, runs, { x: MX + 2.1, y: TOP + 0.35, w: CW - 2.5, h: BOTTOM - TOP - 0.7, fontSize: fsz, paraSpaceAfter: 10, lineSpacingMultiple: 1.1, valign: "middle" });
         break;
       }
       case "code": {

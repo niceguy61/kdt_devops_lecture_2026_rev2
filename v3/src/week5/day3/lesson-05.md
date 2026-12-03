@@ -143,6 +143,19 @@ terraform plan
     ```
     A가 쥔 **`.tflock` 파일**이 보이고, B는 "누가 · 무엇을 · 언제부터" 쥐고 있는지 알려 주며 거절당합니다. 터미널 A에서 `no`를 치면 잠금이 풀립니다.
 
+### 오류 메시지에서 읽을 것
+
+| 줄 | 읽는 법 |
+|---|---|
+| `Error acquiring the state lock` | 누군가 이 state로 **plan · apply 중** — 내 코드 문제가 아니다 |
+| `Who: me@my-laptop` | 쥔 사람 — 팀이라면 그 사람에게 먼저 묻는다 |
+| `Operation: OperationTypeApply` | 무엇을 하는 중인가 — apply면 끝날 때까지 기다린다 |
+| `Created: …` | 언제부터 — 몇 시간 전이라면 **버려진 잠금**일 가능성 |
+| `ID: 6f1c2a9e-…` | `force-unlock`에 넣을 번호 |
+
+!!! example "예시 — 팀에서 겪는 장면"
+    오전 10시, 동료 A가 CI 대신 노트북에서 `apply`를 걸어 둔 채 회의에 들어갔습니다. 10시 20분, B의 PR plan이 위 오류로 실패합니다. B가 할 일은 `force-unlock`이 아니라 **A에게 메시지**입니다. A가 터미널로 돌아와 `no`를 치거나 apply를 끝내면 잠금이 풀립니다. 이런 일을 줄이려고 7교시처럼 **apply는 CI 한 곳에서만** 하도록 모읍니다.
+
 !!! warn "잠금이 남았을 때"
     apply 중에 노트북이 꺼지면 `.tflock`이 남아 아무도 못 할 수 있습니다. 그때는 **정말로 아무도 쓰고 있지 않은지 확인한 뒤** `terraform force-unlock <Lock ID>`를 씁니다. 확인 없이 풀면 두 apply가 겹쳐 장부가 깨질 수 있습니다.
 

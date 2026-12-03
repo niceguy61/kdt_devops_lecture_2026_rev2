@@ -123,6 +123,18 @@ curl -s -X POST http://$NLB/api/orders -H 'content-type: application/json' -d '{
     ```
     **휴대폰**(Wi-Fi를 끄고 LTE로)에서도 이 주소를 열어 봅니다. 3주차부터 노트북 안에만 있던 DevMart가 처음으로 **인터넷에** 나왔습니다. 짝의 주소도 열어 봅니다.
 
+### 열리지 않을 때 — 바깥에서 안으로
+
+| 증상 | 확인 | 흔한 원인 |
+|---|---|---|
+| `$NLB`가 비어 있다 | `kubectl get gateway devmart -n devmart` 의 `PROGRAMMED` | LBC가 아직 NLB를 만드는 중(2~3분), 또는 LBC Pod 로그에 권한 오류 |
+| 주소는 있는데 `curl`이 멈춘다 | `nslookup $NLB` | 새 NLB의 DNS가 퍼지는 데 1~2분 — 기다린다 |
+| 연결은 되는데 502 · 503 | `kubectl get pods -n devmart` | 앱 Pod가 아직 Ready 아님 · db 대기 |
+| `/`는 200인데 `/api/products`가 500 | `kubectl logs deploy/catalog-api -n devmart` | db Secret이 없음 — 실습 7의 Secret 단계를 건너뜀 |
+| Argo CD 앱이 `OutOfSync`에서 안 바뀜 | `kubectl get application -n argocd` 의 메시지 | 오버레이 경로 오타 (`eks/` 폴더), 저장소 접근 |
+
+순서는 늘 **바깥에서 안으로** — DNS → 로드 밸런서 → Gateway → Service → Pod → DB. 3주차 4일차 8교시의 Pod 디버깅 순서에 앞의 두 칸(DNS · NLB)이 더해진 것입니다.
+
 !!! key "바뀐 것과 바뀌지 않은 것"
     이 배포에서 **앱 쪽 파일은 한 줄도 바뀌지 않았습니다** — 이미지(GHCR), Deployment, Service, HTTPRoute, ConfigMap, kustomization의 `images:`. 바뀐 것은 ① **플랫폼**(4교시: StorageClass · LBC · EnvoyProxy), ② **오버레이 한 폴더**(CRD가 없는 것 빼기)뿐입니다. 4주차 3일차의 "destination만 바꾼다"가 이렇게 실현되었습니다.
 

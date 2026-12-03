@@ -145,6 +145,43 @@ aws ec2 describe-vpcs --query 'Vpcs[].[VpcId,CidrBlock,IsDefault]' --output tabl
 
 7교시까지 이 스크립트의 VPC 칸에 내 VPC가 한 줄 늘어나게 됩니다.
 
+### --query 한 걸음씩 — 응답 JSON에서 값 꺼내기
+
+`--query` 없이 받으면 응답은 이런 JSON입니다(줄임).
+
+```json
+{ "Vpcs": [
+    { "VpcId": "vpc-0a1b2c3d4e5f6a7b8", "CidrBlock": "172.31.0.0/16", "IsDefault": true,
+      "Tags": [ { "Key": "Name", "Value": "default" } ] } ] }
+```
+
+| 쓰는 식 | 뜻 | 결과 |
+|---|---|---|
+| `Vpcs` | 최상위 키 `Vpcs`의 값 | 목록 전체 |
+| `Vpcs[0].VpcId` | 첫 번째 원소의 VpcId | `"vpc-0a1b…"` |
+| `Vpcs[].VpcId` | **모든** 원소의 VpcId (목록) | `["vpc-0a1b…"]` |
+| `Vpcs[].[VpcId,CidrBlock]` | 원소마다 두 값 → 표의 한 줄 | `[["vpc-…","172.31.0.0/16"]]` |
+| `Vpcs[?IsDefault==\`false\`].VpcId` | **조건**에 맞는 것만 (내가 만든 VPC) | 오늘 5교시 뒤에 한 줄 |
+| `Vpcs[].Tags[?Key=='Name'].Value \| []` | 이름 태그만, 평평하게 | `["default"]` |
+
+```bash
+aws ec2 describe-vpcs --query 'Vpcs[?IsDefault==`false`].VpcId' --output text
+aws ec2 describe-vpcs --query 'length(Vpcs)'
+```
+
+`--output`은 세 가지입니다 — `json`(기본, 스크립트에 넘길 때), `table`(사람이 볼 때), `text`(셸 변수에 담을 때: `VPC=$(aws ec2 describe-vpcs --query … --output text)`). 7교시의 `check-account.sh`는 이 세 줄짜리 조합으로 만들어져 있습니다.
+
+### 자주 막히는 곳
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| `aws: command not found` | 설치 경로가 PATH에 없음 / 새 터미널 아님 | `hash -r` 또는 터미널 다시 열기, `which aws` |
+| `Unable to locate credentials` | 로그인 세션이 끝남 | `aws login` 다시 |
+| `ExpiredToken` | 임시 자격 증명 만료 (export한 환경 변수) | 다시 `eval "$(aws configure export-credentials --format env)"` |
+| 결과가 비어 있음 `[]` | **리전**이 다름 | `aws configure get region`, 명령에 `--region ap-northeast-2` |
+| `Invalid choice: 'login'` | CLI v1 또는 2.32 미만 | 위 설치 단계를 다시 (`--update`) |
+| JMESPath 오류 | 셸이 백틱 · 따옴표를 먹음 | 식 전체를 **작은따옴표**로 감싼다 |
+
 > [!TIP]
 > **Terraform · SDK가 login을 모를 때**
 >

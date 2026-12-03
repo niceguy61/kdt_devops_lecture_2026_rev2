@@ -46,6 +46,17 @@ terraform apply -var github_owner=$GH -var state_bucket=devmart-tfstate-$ID
 !!! warn "sub 조건을 빼면"
     `sub` 조건이 없으면 **GitHub의 아무 저장소**의 워크플로나 이 역할을 맡을 수 있습니다 — 내 계정 번호와 역할 이름만 알면. 실제로 이 실수로 계정이 노출된 사례들이 보고되었습니다. 신뢰 정책은 **저장소까지**(가능하면 브랜치 · 환경까지) 좁힙니다.
 
+### OIDC 연결이 실패할 때
+
+| Actions 로그의 오류 | 원인 | 확인 · 해결 |
+|---|---|---|
+| `Credentials could not be loaded … Could not load credentials from any providers` | 워크플로에 `permissions: id-token: write`가 없음 | job 또는 워크플로 맨 위에 추가 |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | 신뢰 정책의 `sub`와 실제 토큰이 다름 | 저장소 이름 · 소유자 철자, 포크에서 온 PR인지 |
+| `No OpenIDConnect provider found in your account` | OIDC 공급자 자원이 없음 | 실습 14의 apply가 끝났는지 (`aws iam list-open-id-connect-providers`) |
+| `AccessDenied … s3:PutObject … tflock` | plan 역할이 state 버킷에 쓸 수 없음 | 잠금 파일을 써야 하므로 쓰기 권한이 필요 — 정책의 버킷 이름 |
+
+`sub`가 실제로 어떤 값인지 모르겠으면, 워크플로에 한 단계를 잠깐 넣어 토큰의 내용(서명 빼고)을 찍어 봅니다 — `repo:niceguy61/devmart-infra:pull_request`처럼 나옵니다. PR에서 오는 토큰의 끝은 `pull_request`, main 푸시는 `ref:refs/heads/main`입니다. 그래서 신뢰 정책을 `…:ref:refs/heads/main`으로만 좁히면 **PR plan은 실패**합니다 — 오늘 `*`을 쓴 이유입니다.
+
 ## 실습 15 · 인프라 저장소와 PR plan
 
 ```bash

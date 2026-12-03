@@ -98,6 +98,29 @@ aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names devmart-
 > ```
 > **AZ 둘에 하나씩** 흩어졌습니다. 그룹은 서브넷이 여럿이면 AZ 사이에 고르게 나눕니다 — 한 AZ가 멈춰도 한 대는 남습니다(1일차 5교시).
 
+### 그룹이 서버를 못 만들 때 — 활동 기록 읽기
+
+그룹이 원하는 용량을 못 채우면 **Auto Scaling 그룹 → 활동** 탭(또는 CLI)에 이유가 남습니다. 3주차의 `kubectl describe`의 Events와 같은 곳입니다.
+
+```bash
+aws autoscaling describe-scaling-activities --auto-scaling-group-name devmart-asg --max-items 3 \
+  --query 'Activities[].[StartTime,StatusCode,Description,StatusMessage]' --output text
+```
+
+```text
+2026-11-30T03:02:11Z  Successful  Launching a new EC2 instance: i-0c3d4e5f607182930  None
+2026-11-30T03:02:10Z  Successful  Launching a new EC2 instance: i-0b2c3d4e5f6071829  None
+```
+
+| `StatusMessage`에 보이는 것 | 뜻 | 고칠 곳 |
+|---|---|---|
+| `Invalid IamInstanceProfile` | 템플릿의 프로파일 이름 오타 · 삭제됨 | 시작 템플릿 새 버전 |
+| `The parameter groupName cannot be used with the parameter subnet` | 보안 그룹을 두 곳에 넣음 (위 팁) | 네트워크 인터페이스 쪽만 남긴다 |
+| `We currently do not have sufficient t3.micro capacity in the Availability Zone` | 그 AZ에 그 유형이 잠시 부족 | 기다리거나 서브넷(AZ)을 하나 더 |
+| `You have requested more vCPU capacity than your current vCPU limit` | 새 계정의 vCPU 한도 | 대수를 줄이거나 Service Quotas에서 증가 요청 |
+
+`Successful`이 두 줄 보이면 정상입니다. 3주차에 Pod가 `Pending`이면 Events부터 봤듯, 서버가 안 생기면 **활동 탭부터** 봅니다.
+
 ## 실습 8 · 손으로 만든 서버 지우기
 
 `devmart-web-1`은 그룹이 모르는 서버입니다. 템플릿을 만들었으니 더는 필요 없습니다.

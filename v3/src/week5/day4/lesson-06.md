@@ -82,6 +82,16 @@ aws ec2 describe-volumes --volume-ids $VOL --query 'Volumes[0].[VolumeType,Size,
 !!! key "EBS는 AZ에 묶인다"
     EBS 볼륨은 한 AZ 안의 블록 스토리지입니다. 2a의 노드가 모두 사라지면 db Pod는 2c 노드로 갈 수 **없어** Pending이 됩니다 — 데이터는 2a의 볼륨에 있으니까요. 내일 5교시 장애 훈련에서 직접 일으킵니다. 이것이 운영 DB를 Kubernetes Pod가 아니라 **RDS**(여러 AZ에 복제되는 관리형 DB)에 두는 큰 이유입니다.
 
+!!! example "예시 — Pending이 된 db Pod를 읽는 법"
+    내일 훈련에서 2a 노드가 모두 사라지면 db Pod는 이렇게 보입니다.
+    ```text
+    $ kubectl describe pod db-0 -n devmart | tail -4
+    Events:
+      Warning  FailedScheduling  default-scheduler  0/1 nodes are available:
+        1 node(s) had volume node affinity conflict. preemption: 0/1 nodes are available …
+    ```
+    `volume node affinity conflict` — "이 Pod의 볼륨은 2a에 있는데, 남은 노드는 2c에 있다"는 뜻입니다. 3주차의 `Insufficient cpu`처럼 **스케줄러가 이유를 말해 줍니다.** PV를 보면 확인됩니다: `kubectl get pv -o jsonpath='{.items[0].spec.nodeAffinity}'` → `topology.ebs.csi.aws.com/zone In [ap-northeast-2a]`. 해결은 2a에 노드가 다시 생기기를 기다리거나(관리형 노드 그룹이 맞춰 준다), 처음부터 여러 AZ에 복제되는 저장소(RDS 등)를 쓰는 것입니다.
+
 ## 실습 12 · 노드 늘리기 — 코드로
 
 ```bash

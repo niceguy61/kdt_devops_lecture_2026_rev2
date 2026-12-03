@@ -78,6 +78,24 @@ for i in $(seq 6); do curl -s http://$DNS/ | grep -o '"hostname": "[^"]*"'; done
 !!! key "왜 이제는 닿나"
     2교시에 내 노트북 → 서버 9898은 막혔습니다. 지금은 내 노트북 → **ALB**(web-sg: 80 허가) → 서버(app-sg: **web-sg에서 오는** 9898 허가)입니다. 서버는 여전히 인터넷에서 직접은 닿지 않고, **입구는 ALB 하나**입니다. 4주차 4일차에 "남북은 입구에서"라고 한 것이 AWS 네트워크에서도 같습니다.
 
+### 대상이 unhealthy일 때
+
+| 상태 · 이유 (`TargetHealth.Reason`) | 뜻 | 확인 · 해결 |
+|---|---|---|
+| `initial` | 등록 직후 검사 중 | 20~30초 기다린다 (간격 10초 × 정상 2회) |
+| `Target.Timeout` | 검사 요청이 **시간 초과** | app-sg에 **web-sg 출처 9898** 규칙이 있는지 — 방화벽은 timeout으로 보인다(1일차 7교시) |
+| `Target.FailedHealthChecks` / `Target.ResponseCodeMismatch` | 응답은 왔지만 200이 아님 | 상태 검사 **경로** 오타 (`/healthz`), 포트 9898인지 |
+| `Target.NotInUse` | 그 AZ가 ALB에 매핑되지 않음 | ALB 매핑에 두 AZ가 다 있는지 |
+| `Elb.InternalError` | 드묾 | 다시 등록 |
+
+```bash
+aws elbv2 describe-target-health --target-group-arn $TG \
+  --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State,TargetHealth.Reason,TargetHealth.Description]' --output table
+```
+
+!!! example "예시 — 일부러 틀려 보기"
+    대상 그룹의 상태 검사 경로를 `/health`(z 없음)로 바꾸면, 20초 뒤 두 대 모두 `unhealthy · Target.ResponseCodeMismatch · Health checks failed with these codes: [404]`가 됩니다. 이때 `curl http://$DNS/`는 **502가 아니라 그래도 200**이 나올 수 있습니다 — ALB는 **모든** 대상이 unhealthy면 "아무에게도 안 보내기"보다 "모두에게 보내기"(fail open)를 고르기 때문입니다. 경로를 `/healthz`로 되돌려 두 대가 healthy로 돌아오는지 봅니다.
+
 ## Gateway API와 나란히
 
 | 4주차 1일차 (kind) | 오늘 (AWS 콘솔) |

@@ -93,6 +93,32 @@ docker run -d --name podinfo --restart always -p 9898:9898 \
 >
 > 인스턴스가 **처음 켜질 때 한 번** root로 실행되는 스크립트입니다. 2주차의 Dockerfile `RUN`, 3주차의 컨테이너 `command`처럼 "켜지면 할 일"을 적어 둡니다. 로그는 서버 안 `/var/log/cloud-init-output.log`에 남습니다(3교시). 이 스크립트를 쓰는 것이 4교시 **시작 템플릿**의 핵심이 됩니다 — 손으로 설정한 서버는 다시 만들 수 없지만, user data로 설정한 서버는 몇 대든 똑같이 만들 수 있습니다.
 
+### user data가 안 돈 것 같을 때
+
+| 증상 | 확인 | 흔한 원인 |
+|---|---|---|
+| 상태 검사는 통과인데 podinfo가 없다 | (3교시) `sudo tail -50 /var/log/cloud-init-output.log` | 스크립트 첫 줄 `#!/bin/bash` 누락 — 셸 스크립트로 인식되지 않음 |
+| 로그에 `dnf: command not found` | AMI 확인 | Amazon Linux 2023이 아닌 Ubuntu를 골랐다 (`apt` 사용) |
+| 로그에 `docker: Error … pull access denied` | 이미지 주소 철자 | 태그 오타 (`6.14.0`) |
+| 로그가 중간에 멈춤 | 인터넷으로 나가는 길 | 공인 IP 자동 할당을 '비활성화'로 둠 — 이미지를 못 받는다 |
+| user data를 고쳤는데 그대로다 | — | user data는 **처음 켤 때 한 번**만 돈다. 인스턴스를 **새로** 만든다(불변 인프라) |
+
+`set -euxo pipefail`은 2주차 1일차 8교시의 그 줄입니다. `-x` 덕분에 cloud-init 로그에 **실행한 명령이 `+`와 함께** 한 줄씩 찍혀, 어디서 멈췄는지 바로 보입니다.
+
+```text
++ dnf install -y docker
+…
+Complete!
++ systemctl enable --now docker
+Created symlink /etc/systemd/system/multi-user.target.wants/docker.service → …
++ docker run -d --name podinfo --restart always -p 9898:9898 … ghcr.io/stefanprodan/podinfo:6.14.0
+Unable to find image 'ghcr.io/stefanprodan/podinfo:6.14.0' locally
+6.14.0: Pulling from stefanprodan/podinfo
+…
+Status: Downloaded newer image for ghcr.io/stefanprodan/podinfo:6.14.0
+3f2a9c1d8b7e…
+```
+
 ## 왜 오늘은 public 서브넷인가
 
 1일차에 "앱은 private에"라고 했습니다. 그런데 오늘 서버는 public 서브넷에 공인 IP를 받았습니다.

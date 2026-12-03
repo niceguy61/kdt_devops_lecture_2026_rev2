@@ -55,6 +55,21 @@ module "lbc_pod_identity" {
 >
 > 노드 역할은 **그 노드의 모든 Pod**가 함께 씁니다(메타데이터 주소로). web(nginx)이 뚫리면 NLB를 지우고 EBS를 떼는 권한까지 함께 뚫립니다. Pod Identity는 권한을 **ServiceAccount 단위**로 좁힙니다 — 4주차 5일차 3교시에 "서비스마다 SA"를 만든 이유가 클라우드 권한에서 다시 나옵니다.
 
+### 예시 — kubectl 한 번이 지나는 길
+
+`kubectl get nodes` 한 번이 EKS에서 어떻게 허가되는지 따라가 봅니다. 4주차의 "인증 → 인가"가 AWS 신원으로 바뀌었을 뿐입니다.
+
+| 단계 | 무엇이 | 실패하면 보이는 것 |
+|---|---|---|
+| ① 토큰 만들기 | kubeconfig의 `exec: aws eks get-token`이 **내 AWS 로그인**으로 15분짜리 토큰을 만든다 | `aws login` 만료 → `ExpiredToken` / `Unable to locate credentials` |
+| ② 인증 | EKS apiserver가 토큰을 STS에 확인 → "이 요청은 `user/devops-admin`" | 다른 계정 · 다른 사용자로 로그인 → `the server has asked for the client to provide credentials` |
+| ③ 매핑 | **Access Entry**에서 이 IAM 신원을 찾는다 | 엔트리가 없음 → 같은 메시지 (인증은 됐지만 클러스터가 모르는 사람) |
+| ④ 인가 | 엔트리에 붙은 접근 정책(관리자) · RBAC로 판단 | 정책이 좁음 → `forbidden: User "…" cannot list resource "nodes"` |
+
+> **🛠️ 막혔다면: 동료가 내 클러스터에 kubectl을 못 쓴다면**
+>
+> 동료의 IAM 사용자는 ①②를 통과해도 ③에서 막힙니다. 클러스터를 만든 사람(또는 Terraform의 `access_entries`)이 동료를 Access Entry에 넣어야 합니다. 4주차 5일차에 RoleBinding을 만들어 줬던 일의 AWS판입니다. 콘솔로 넣어도 되지만, 그러면 다음 `terraform apply`에서 **어긋남**이 됩니다 — 코드에 넣습니다.
+
 ## 실습 4 · kubeconfig와 첫 확인
 
 apply가 끝났으면:

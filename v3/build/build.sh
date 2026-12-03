@@ -16,7 +16,7 @@ if [[ -n "$DAY" ]]; then python3 build/build_book.py "$WEEK" --days "$DAY"; else
 mkdir -p ../downloads/pptx ../downloads/pdf
 for y in src/$WEEK/day*/slides.yaml; do
   d=$(basename "$(dirname "$y")"); [[ -n "$DAY" && "$d" != "$DAY" ]] && continue
-  python3 -c "import yaml,json,sys; json.dump(yaml.safe_load(open('$y')),open('/tmp/_s.json','w'),ensure_ascii=False)"
+  python3 build/md2slides.py "$(dirname "$y")" /tmp/_s.json   # 손 슬라이드 + 교시 md 본문
   node build/build_slides.js /tmp/_s.json "../downloads/pptx/$WEEK-$d.pptx"
   zip -dq "../downloads/pptx/$WEEK-$d.pptx" "*/" 2>/dev/null || true   # 폴더 항목 제거 (클라우드 열기 오류 방지)
 done

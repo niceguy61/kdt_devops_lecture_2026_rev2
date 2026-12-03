@@ -78,6 +78,20 @@ aws ec2 describe-route-tables --filters Name=vpc-id,Values=$VPC \
     ```
     5교시 설계표와 한 줄씩 맞춰 봅니다. 마지막 칸(`MapPublicIpOnLaunch`)이 모두 False — 내일 EC2를 띄울 때 공인 IP를 **직접** 정합니다.
 
+### 자주 막히는 곳
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| VPC 목록에 `devmart-vpc`가 없다 | 리전이 서울이 아님 | 오른쪽 위 리전 → 서울 |
+| 첫 명령의 `echo $VPC`가 `None` | 이름 태그가 다름 (`devmart-vpc` 아님) | `aws ec2 describe-vpcs --query 'Vpcs[].Tags'`로 실제 이름 확인 |
+| 서브넷 CIDR 오류 "conflicts with another subnet" | 사용자 지정 CIDR을 잘못 입력해 겹침 | 5교시 파이썬으로 다시 계산한 값 입력 |
+| AZ 선택에 2c가 없다 | 계정마다 AZ 이름 ↔ 실제 데이터센터 매핑이 다를 수 있음 | 있는 것 중 서로 다른 둘(예: 2a · 2b)을 고르고, 이후 실습에서 그 이름을 쓴다 |
+| 생성 워크플로가 빨간 X | 계정당 VPC · EIP 한도 (기본 VPC 5개, EIP 5개) | 안 쓰는 VPC를 지우거나 NAT를 '없음'으로 |
+
+### 예시 — 리소스 맵을 읽는 순서
+
+리소스 맵은 왼쪽부터 **VPC → 서브넷 → 라우팅 테이블 → 네트워크 연결** 네 열입니다. `devmart-subnet-private1-ap-northeast-2a`에 마우스를 올리면 그 서브넷에서 나가는 선만 진하게 보입니다 — `rtb-private1` → `vpce-s3`. 인터넷 게이트웨이로 가는 선이 **없다**는 것이 private이라는 증거입니다. public 서브넷에 올리면 `rtb-public` → `igw`로 이어집니다. 5교시의 "public을 정하는 것은 라우팅 테이블"을 눈으로 확인하는 방법입니다.
+
 ## 클릭의 대가
 
 지금 VPC는 클릭 20번쯤으로 만들어졌습니다. 질문을 던져 봅니다.
